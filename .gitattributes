@@ -1,0 +1,15 @@
+# Keep Windows/MSVC project + batch files CRLF, everything else LF.
+# Edited from WSL2 (LF) but consumed by MSBuild/cmd on the Windows side.
+*           text=auto eol=lf
+*.bat       text eol=crlf
+*.cmd       text eol=crlf
+*.sln       text eol=crlf
+*.vcxproj   text eol=crlf
+*.props     text eol=crlf
+*.filters   text eol=crlf
+# Generated weight blobs are large C arrays - treat as plain text, LF.
+*_data.c    text eol=lf
+# Binary fixtures (golden float32 vectors, model checkpoints) - never convert.
+*.f32       binary
+*.pth       binary
+*.iq        binary

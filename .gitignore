@@ -1,0 +1,34 @@
+# Build outputs
+/build/
+build*/
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dll
+*.exe
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+
+# MSVC
+*.user
+*.suo
+x64/
+Debug/
+Release/
+.vs/
+
+# Test scratch (regenerated). Golden reference vectors under test/ref ARE shipped.
+test/out/
+*.iq
+*.f32
+!test/ref/**
+
+# Python venv for the offline weight-export tool
+.venv/
+__pycache__/
