@@ -63,6 +63,11 @@ int main(int argc, char **argv) {
     static rade_rx_v2_state rx2;
     /* BPF off to match the rx2.py --no_bpf golden trace used by this gate */
     if (rade_rx_v2_init(&rx2, /*agc=*/0, /*bpf_en=*/0) != 0) { fprintf(stderr, "init failed\n"); return 2; }
+    /* the golden trace was made with the one-pole timing loop, timing adjustment off
+       and no wrong-carrier detector */
+    rx2.timing_pi = 0;
+    rx2.timing_adj_enable = 0;
+    rx2.wrong_k_en = 0;
 
     float feat[RADC_V2_FRAMES_PER_STEP * RADC_V2_NUM_FEATURES_AUX];
     int state_mismatch = 0, n_lat = 0, nsym = 0;

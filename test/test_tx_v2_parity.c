@@ -92,7 +92,7 @@ int main(int argc, char **argv) {
 
     /* (b) Full TX (encoder + modulator): features -> C TX vs Python IQ, rel RMS. */
     {
-        rade_tx_v2_state tx; rade_tx_v2_init(&tx, /*auxdata=*/1);
+        rade_tx_v2_state tx; rade_tx_v2_init(&tx, /*auxdata=*/1, /*bpf_en=*/0);
         radc_cf frame[RADC_V2_NMF];
         double se = 0.0, ss = 0.0, maxe = 0.0;
         for (int k = 0; k < nsteps; k++) {
@@ -114,7 +114,7 @@ int main(int argc, char **argv) {
 
     /* (c) EOO frame: C eoo vs Python eoo_v2 (pure DSP). */
     {
-        rade_tx_v2_state tx; rade_tx_v2_init(&tx, /*auxdata=*/1);
+        rade_tx_v2_state tx; rade_tx_v2_init(&tx, /*auxdata=*/1, /*bpf_en=*/0);
         radc_cf *eooc = (radc_cf *)malloc(sizeof(radc_cf) * NEOO);
         rade_tx_v2_eoo(&tx, (RADE_COMP *)eooc);
         double maxe = 0.0;

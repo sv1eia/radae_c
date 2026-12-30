@@ -105,7 +105,7 @@ if(RADC_WITH_OPUS)
   # RADE V2 transmitter: modulator isolation + full TX + EOO, vs
   # RADEv2Transmitter (tools/dump_tx_v2.py).
   add_executable(test_tx_v2_parity test/test_tx_v2_parity.c)
-  target_link_libraries(test_tx_v2_parity radc_nn)
+  target_link_libraries(test_tx_v2_parity radc)   # radc (full lib) - radc_tx_v2 uses radc_bpf
   add_test(NAME tx_v2_parity COMMAND test_tx_v2_parity ${CMAKE_SOURCE_DIR}/test/ref/v2)
 
   # RADE V2 receiver state machine: state trace + decoded latents vs
@@ -151,6 +151,21 @@ if(RADC_WITH_OPUS)
   add_executable(test_loopback_v2 test/test_loopback_v2.c)
   target_link_libraries(test_loopback_v2 radc)
   add_test(NAME loopback_v2 COMMAND test_loopback_v2)
+
+  # V2 BPSK aux data-symbol channel: cycle a text bitstream through the public
+  # data-symbol API and recover it from the Rx soft decisions.
+  add_executable(test_data_symbol_v2 test/test_data_symbol_v2.c)
+  target_link_libraries(test_data_symbol_v2 radc)
+  add_test(NAME data_symbol_v2 COMMAND test_data_symbol_v2)
+
+  # V2 receiver protections: wrong-carrier veto and tuning direction, non-finite
+  # input guard, sample clock drift tracking.
+  add_executable(test_rx_protect_v2 test/test_rx_protect_v2.c)
+  target_link_libraries(test_rx_protect_v2 radc)
+  foreach(case tune nonfinite drift)
+    add_test(NAME rx_protect_v2_${case} COMMAND test_rx_protect_v2 ${case}
+             ${CMAKE_SOURCE_DIR}/test/ref/v2/tx_v2_feats.f32)
+  endforeach()
 
   # Concurrency/re-entrancy gate: V1+V2 streams on parallel threads, each
   # bit-identical to its single-thread run. Build with -DRADC_SANITIZE_THREAD=ON

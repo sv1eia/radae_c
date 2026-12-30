@@ -63,7 +63,7 @@ int main(void) {
     }
 
     printf("loopback: frames_tx=%d sync=%s valid_rx_frames=%d snr3k=%d dB nonfinite=%d\n",
-           NFRAMES, got_sync ? "yes" : "no", valid_frames, rade_snrdB_3k_est(r), bad);
+           NFRAMES, got_sync ? "yes" : "no", valid_frames, (int)rade_snrdB_3k_est(r), bad);
 
     free(iq); free(feats); free(fout); free(eoo);
     rade_close(r); rade_finalize();

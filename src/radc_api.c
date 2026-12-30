@@ -14,7 +14,7 @@
 
   V2 differences surfaced through the API: features/IQ/nin/EOO sizes differ; the
   V2 EOO carries no data bits (rade_n_eoo_bits()==0, the EOO-bits/callsign setters
-  are no-ops) - text would travel on the per-frame auxdata channel (future work).
+  are no-ops) - text travels on the per-frame data symbol (rade_tx_set_data_symbol).
 
 \*---------------------------------------------------------------------------*/
 
@@ -24,7 +24,9 @@
   BSD-2-Clause (see LICENSE).
 */
 
-#define VERSION 2   /* Python-free API */
+#define VERSION 2         /* Python-free API (major: breaking changes) */
+#define VERSION_MINOR 4   /* minor: non-breaking additions (V2: data symbol, Tx BPF, stats, AGC
+                             switch, clock offset, mistune) */
 
 #include <assert.h>
 #include <stdlib.h>
@@ -42,6 +44,7 @@ static inline rade_rx_v2_state *v2rx(struct rade *r) { return (rade_rx_v2_state 
 void rade_initialize(void) {}
 void rade_finalize(void) {}
 int  rade_version(void)  { return VERSION; }
+int  rade_version_minor(void) { return VERSION_MINOR; }
 int  rade_protocol(struct rade *r) { return r ? r->protocol : 0; }
 
 struct rade *rade_open(char model_file[], int flags) {
@@ -58,9 +61,10 @@ struct rade *rade_open(char model_file[], int flags) {
         rade_rx_v2_state *rx = (rade_rx_v2_state *)calloc(1, sizeof(rade_rx_v2_state));
         if (!tx || !rx) { free(tx); free(rx); free(r); return NULL; }
         r->tx = tx; r->rx = rx;
-        int agc = 1;        /* AGC enabled (RMS target = 10^(-3/20)); reference default is off */
+        int agc = 1;        /* AGC enabled (RMS target = 10^(-3/20)) */
+        int bpf_tx = (flags & RADE_NO_TX_BPF) ? 0 : 1;   /* Tx SSB BPF on by default */
         int bpf_rx = 1;     /* Rx input BPF on by default (matches rx2.py) */
-        if (rade_tx_v2_init(tx, r->auxdata) != 0)  { rade_close(r); return NULL; }
+        if (rade_tx_v2_init(tx, r->auxdata, bpf_tx) != 0)  { rade_close(r); return NULL; }
         if (rade_rx_v2_init(rx, agc, bpf_rx) != 0) { rade_close(r); return NULL; }
         if (flags & RADE_VERBOSE_0) rx->verbose = 0;
         return r;
@@ -151,7 +155,7 @@ int rade_rx(struct rade *r, float features_out[], int *has_eoo_out, float eoo_ou
         rade_rx_v2_state *rx = v2rx(r);
         float tmp[RADC_V2_FRAMES_PER_STEP * RADC_V2_NUM_FEATURES_AUX];   /* 4*21 */
         int nframes = rade_rx_v2_process(rx, tmp, (const radc_cf *)rx_in);
-        *has_eoo_out = rx->eoo_detected ? 1 : 0;
+        if (has_eoo_out) *has_eoo_out = rx->eoo_detected ? 1 : 0;
         (void)eoo_out;                                                   /* V2 EOO: no data bits */
         if (nframes <= 0) return 0;
         /* pad each decoded frame (21 -> 36) into features_out, as rx2.py does */
@@ -164,7 +168,7 @@ int rade_rx(struct rade *r, float features_out[], int *has_eoo_out, float eoo_ou
     }
     rade_rx_state *rx = v1rx(r);
     int ret = rade_rx_process(rx, features_out, eoo_out, rx_in);
-    *has_eoo_out = (ret & 0x2) ? 1 : 0;
+    if (has_eoo_out) *has_eoo_out = (ret & 0x2) ? 1 : 0;
     return (ret & 0x1) ? rade_rx_n_features_out(rx) : 0;
 }
 
@@ -175,10 +179,40 @@ int rade_sync(struct rade *r) {
 float rade_freq_offset(struct rade *r) {
     return (r->protocol == 2) ? rade_rx_v2_freq_offset(v2rx(r)) : rade_rx_freq_offset(v1rx(r));
 }
-int rade_snrdB_3k_est(struct rade *r) {
-    return (r->protocol == 2) ? (int)rade_rx_v2_snrdB(v2rx(r)) : (int)rade_rx_snrdB_3k_est(v1rx(r));
+float rade_snrdB_3k_est(struct rade *r) {
+    return (r->protocol == 2) ? rade_rx_v2_snrdB(v2rx(r)) : rade_rx_snrdB_3k_est(v1rx(r));
 }
 void rade_set_disable_unsync(struct rade *r, float seconds) {
     if (r->protocol == 2) { (void)seconds; return; }   /* V2 receiver has no unsync timer */
     v1rx(r)->disable_unsync = seconds;
+}
+
+/* ---- V2 receiver diagnostics and control ---- */
+float rade_clock_offset_ppm(struct rade *r) {
+    return (r->protocol == 2) ? rade_rx_v2_clock_offset_ppm(v2rx(r)) : 0.0f;
+}
+int rade_mistune(struct rade *r) {
+    return (r->protocol == 2) ? rade_rx_v2_mistune(v2rx(r)) : 0;
+}
+void rade_get_stats(struct rade *r, struct rade_stats *stats) {
+    memset(stats, 0, sizeof(*stats));
+    if (r->protocol != 2) return;
+    const rade_rx_v2_state *rx = v2rx(r);
+    stats->sync        = rade_rx_v2_sync(rx);
+    stats->delta_hat   = rx->delta_hat;
+    stats->delta_hat_g = (float)rx->delta_hat_g;
+    stats->freq_offset = rx->freq_offset;
+    stats->gain        = rx->gain;
+    stats->snr_est     = rx->snr_est_db;
+}
+void rade_rx_set_agc(struct rade *r, int enable) {
+    if (r->protocol == 2) v2rx(r)->agc = enable ? 1 : 0;
+}
+
+/* ---- V2 BPSK auxiliary data-symbol channel ---- */
+void rade_tx_set_data_symbol(struct rade *r, float symbol) {
+    if (r->protocol == 2) rade_tx_v2_set_data_symbol(v2tx(r), symbol);   /* no-op on V1 */
+}
+float rade_rx_get_data_symbol(struct rade *r) {
+    return (r->protocol == 2) ? rade_rx_v2_get_data_symbol(v2rx(r)) : 0.0f;
 }
